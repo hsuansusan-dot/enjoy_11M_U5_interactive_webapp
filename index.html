@@ -118,7 +118,163 @@
       </nav>
     </div>
   </header>
+// 1. 強化版語音朗讀 (TTS) - 解決部分單字無聲或卡死問題
+let cachedVoices = [];
+function loadVoices() {
+  cachedVoices = window.speechSynthesis.getVoices();
+}
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
 
+function speakText(text, rate = 0.95) {
+  if (!('speechSynthesis' in window)) {
+    alert('您的瀏覽器不支援語音朗讀功能，建議使用 Chrome 或 Edge。');
+    return;
+  }
+  // 先清空卡住的語音佇列
+  window.speechSynthesis.cancel();
+
+  // 給予 60ms 緩衝，避免 Chrome 在 cancel() 後立刻 speak() 導致吞音無聲
+  setTimeout(() => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = rate;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+
+    // 優先選取穩定的美式英語語音，若尚未載入則交由瀏覽器預設處理（避免指定 null 導致無聲）
+    const enVoice = cachedVoices.find(v => v.lang === 'en-US' && v.name.includes('Google')) 
+                 || cachedVoices.find(v => v.lang.startsWith('en-'));
+    if (enVoice) utterance.voice = enVoice;
+
+    // 防止 Chrome 長句朗讀中斷的保活機制
+    utterance.onend = () => { window.speechSynthesis.cancel(); };
+    window.speechSynthesis.speak(utterance);
+  }, 60);
+}
+
+// 2. 強化版語音辨識 (STT) - 開啟即時串流顯示、避免短單字漏偵測
+function startPronunciationCheck(targetWord, statusEl, scoreEl, btnEl) {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    statusEl.innerHTML = '<span class="text-red-600">此瀏覽器不支援語音辨識，請改用 Chrome / Edge</span>';
+    return;
+  }
+
+  // 若正在播放示範發音，先強制停止以釋放麥克風通道
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.interimResults = true;  // 關鍵：開啟即時辨識，一有聲音就顯示文字，讓學生知道有收到音
+  recognition.maxAlternatives = 5;    // 關鍵：取得前 5 個可能辨識結果，大幅提高單字命中率
+  recognition.continuous = false;
+
+  let finalTranscript = '';
+  let allAlternatives = [];
+  let hasDetectedSound = false;
+
+  btnEl.disabled = true;
+  statusEl.innerHTML = '<span class="text-emerald-600 font-bold animate-pulse">🎙️ 請大聲唸出單字（正在收音...）</span>';
+
+  recognition.onaudiostart = () => {
+    statusEl.innerHTML = '<span class="text-emerald-600 font-bold">🎙️ 麥克風已啟動，請開始發音...</span>';
+  };
+
+  recognition.onsoundstart = () => {
+    hasDetectedSound = true;
+    statusEl.innerHTML = '<span class="text-blue-600 font-bold">🔊 偵測到聲音，正在分析發音...</span>';
+  };
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const res = event.results[i];
+      if (res.isFinal) {
+        finalTranscript += res[0].transcript;
+        for (let j = 0; j < res.length; j++) {
+          allAlternatives.push(res[j].transcript.toLowerCase().trim());
+        }
+      } else {
+        interim += res[0].transcript;
+      }
+    }
+    if (interim) {
+      statusEl.innerHTML = `<span class="text-slate-600">聽到聲音：「<b>${interim}</b>」...</span>`;
+    }
+  };
+
+  recognition.onerror = (event) => {
+    btnEl.disabled = false;
+    if (event.error === 'no-speech') {
+      statusEl.innerHTML = '<span class="text-amber-600">⚠️ 未偵測到語音，請靠近麥克風或檢查系統輸入裝置</span>';
+    } else if (event.error === 'not-allowed') {
+      statusEl.innerHTML = '<span class="text-red-600">❌ 麥克風權限被拒絕，請在網址列左側開啟允許</span>';
+    } else {
+      statusEl.innerHTML = `<span class="text-red-600">辨識中斷 (${event.error})，請再試一次</span>`;
+    }
+  };
+
+  recognition.onend = () => {
+    btnEl.disabled = false;
+    const cleanTarget = targetWord.toLowerCase().replace(/[^a-z\s]/g, '').trim();
+    const spoken = (finalTranscript || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
+
+    if (!spoken && allAlternatives.length === 0) {
+      if (!hasDetectedSound) {
+        statusEl.innerHTML = '<span class="text-amber-600">⚠️ 麥克風無輸入訊號（請檢查 Windows/Mac 預設麥克風是否靜音）</span>';
+      }
+      return;
+    }
+
+    // 比對所有候選結果（解決單字如 assumed / tutor 容易被辨識成同音詞的問題）
+    const candidates = [spoken, ...allAlternatives];
+    let bestScore = 0;
+    for (const cand of candidates) {
+      const cleanCand = cand.replace(/[^a-z\s]/g, '').trim();
+      if (cleanCand === cleanTarget || cleanCand.includes(cleanTarget)) {
+        bestScore = 100;
+        break;
+      }
+      // 計算字元相似度 (Levenshtein 簡化版)
+      const sim = calculateSimilarity(cleanTarget, cleanCand);
+      if (sim > bestScore) bestScore = sim;
+    }
+
+    statusEl.innerHTML = `辨識結果：「<b>${spoken || allAlternatives[0]}</b>」`;
+    scoreEl.textContent = `${bestScore} 分`;
+  };
+
+  recognition.start();
+}
+
+function calculateSimilarity(s1, s2) {
+  if (!s1 || !s2) return 0;
+  const longer = s1.length > s2.length ? s1 : s2;
+  const shorter = s1.length > s2.length ? s2 : s1;
+  if (longer.length === 0) return 100;
+  const costs = [];
+  for (let i = 0; i <= longer.length; i++) {
+    let lastValue = i;
+    for (let j = 0; j <= shorter.length; j++) {
+      if (i === 0) costs[j] = j;
+      else if (j > 0) {
+        let newValue = costs[j - 1];
+        if (longer.charAt(i - 1) !== shorter.charAt(j - 1)) {
+          newValue = Math.min(Math.min(newValue, lastValue), costs[j]) + 1;
+        }
+        costs[j - 1] = lastValue;
+        lastValue = newValue;
+      }
+    }
+    if (i > 0) costs[shorter.length] = lastValue;
+  }
+  return Math.round(((longer.length - costs[shorter.length]) / longer.length) * 100);
+}
   <!-- 主內容區塊 -->
   <main class="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-8">
 
