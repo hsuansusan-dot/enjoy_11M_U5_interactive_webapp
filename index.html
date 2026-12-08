@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Solves Everything. Or Does It? — 互動式考卷訂正與聽力口說練習</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            },
+            mint: {
+              50: '#ecfdf5',
+              500: '#10b981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <!-- 頂部通知 Toast 容器 (取代 alert) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 頂部導覽與即時儀表板 -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 sm:py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <!-- 課程標題 -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 flex items-center justify-center text-white shadow-md shrink-0">
+            <i class="fa-solid fa-robot text-lg"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-brand-100 text-brand-700">11/11~12 • pp. 26~29</span>
+              <span class="text-xs font-medium text-slate-500">互動式考卷訂正 & 聽說訓練</span>
+            </div>
+            <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+              AI Solves Everything. Or Does It?
+            </h1>
+          </div>
+        </div>
+
+        <!-- 即時總分與進度儀表板 -->
+        <div class="flex items-center gap-3 sm:gap-5 bg-slate-100/80 px-3.5 py-2 rounded-2xl border border-slate-200/80">
+          <div class="flex flex-col">
+            <span class="text-[11px] font-semibold text-slate-500">考卷訂正 (100%)</span>
+            <span class="text-base sm:text-lg font-extrabold text-brand-600"><span id="dash-exam-score">0</span> <span class="text-xs font-medium text-slate-400">/ 100</span></span>
+          </div>
+          <div class="h-7 w-px bg-slate-300"></div>
+          <div class="flex flex-col">
+            <span class="text-[11px] font-semibold text-slate-500">聽力訓練</span>
+            <span class="text-base sm:text-lg font-extrabold text-cyan-600"><span id="dash-listen-score">0</span> <span class="text-xs font-medium text-slate-400">/ 3 題</span></span>
+          </div>
+          <div class="h-7 w-px bg-slate-300"></div>
+          <div class="flex flex-col">
+            <span class="text-[11px] font-semibold text-slate-500">口說均分</span>
+            <span class="text-base sm:text-lg font-extrabold text-emerald-600"><span id="dash-speak-score">--</span> <span class="text-xs font-medium text-slate-400">分</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 整體完成進度條 -->
+      <div class="mt-3">
+        <div class="flex justify-between items-center text-xs font-medium text-slate-500 mb-1">
+          <span>整體學習任務進度</span>
+          <span id="progress-text" class="font-bold text-brand-600">0% 完成 (0 / 24 項)</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-gradient-to-r from-brand-600 via-cyan-500 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 六大分頁導覽列 (手機版可水平滑動) -->
+      <nav class="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" aria-label="測驗分區導覽">
+        <button onclick="switchTab('partA')" id="tab-partA" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-brand-600 text-white shadow-sm">
+          Part A 字彙填空 <span class="opacity-80 text-[11px]">(20%)</span>
+        </button>
+        <button onclick="switchTab('partB')" id="tab-partB" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200">
+          Part B 字彙選填 <span class="opacity-80 text-[11px]">(35%)</span>
+        </button>
+        <button onclick="switchTab('partC')" id="tab-partC" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200">
+          Part C 文意選填 <span class="opacity-80 text-[11px]">(25%)</span>
+        </button>
+        <button onclick="switchTab('partD')" id="tab-partD" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200">
+          Part D 翻譯填空 <span class="opacity-80 text-[11px]">(20%)</span>
+        </button>
+        <button onclick="switchTab('partE')" id="tab-partE" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200">
+          <i class="fa-solid fa-headphones mr-1 text-cyan-500"></i>Part E 聽力訓練
+        </button>
+        <button onclick="switchTab('partF')" id="tab-partF" class="tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200">
+          <i class="fa-solid fa-microphone mr-1 text-emerald-500"></i>Part F 發音檢測 & 成績單
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-8">
+
+    <!-- ==================== PART A: 字彙填空 ==================== -->
+    <section id="section-partA" class="tab-section space-y-5">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-6">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold mb-1">Part A • 配分 20% (每題 5 分)</span>
+            <h2 class="text-xl font-extrabold text-slate-900">A. 字彙填空訂正</h2>
+            <p class="text-sm text-slate-500 mt-0.5">請依據括弧中的英文定義，寫出最適合的字彙完成句子（忽略大小寫與前後空白）。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="gradePartA()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-check-double"></i> 批改 Part A
+            </button>
+            <button onclick="resetPartA()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-semibold transition-all cursor-pointer" title="重新作答">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="partA-questions" class="space-y-4">
+          <!-- 由 JS 動態渲染題目 1~4 -->
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-100 flex justify-end">
+          <button onclick="switchTab('partB')" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all flex items-center gap-2 cursor-pointer">
+            前往下一部分：Part B 字彙選填 <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PART B: 字彙選填 ==================== -->
+    <section id="section-partB" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold mb-1">Part B • 配分 35% (每題 7 分)</span>
+            <h2 class="text-xl font-extrabold text-slate-900">B. 字彙選填訂正</h2>
+            <p class="text-sm text-slate-500 mt-0.5">每題請從下方選項池選出最適當的一個選項代號 (A)~(F)。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="gradePartB()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-check-double"></i> 批改 Part B
+            </button>
+            <button onclick="resetPartB()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-semibold transition-all cursor-pointer" title="重新作答">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 選項池 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-6">
+          <div class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+            <i class="fa-solid fa-layer-group text-brand-500"></i> 選項池 (點擊單字可聽發音)
+          </div>
+          <div id="partB-wordbank" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+            <!-- 由 JS 渲染 -->
+          </div>
+        </div>
+
+        <div id="partB-questions" class="space-y-4">
+          <!-- 由 JS 渲染題目 5~9 -->
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+          <button onclick="switchTab('partA')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-all cursor-pointer">
+            <i class="fa-solid fa-arrow-left mr-1"></i> 上一部分
+          </button>
+          <button onclick="switchTab('partC')" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all flex items-center gap-2 cursor-pointer">
+            前往下一部分：Part C 文意選填 <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PART C: 文意選填 ==================== -->
+    <section id="section-partC" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold mb-1">Part C • 配分 25% (每題 5 分)</span>
+            <h2 class="text-xl font-extrabold text-slate-900">C. 文意選填訂正</h2>
+            <p class="text-sm text-slate-500 mt-0.5">請根據短文上下文意，為空格 10~14 選出合適的字詞選項。</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="readPartCPassage()" id="btn-read-passage" class="px-3.5 py-2.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-volume-high"></i> 朗讀完整短文
+            </button>
+            <button onclick="gradePartC()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-check-double"></i> 批改 Part C
+            </button>
+            <button onclick="resetPartC()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-semibold transition-all cursor-pointer" title="重新作答">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 選項提示卡 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mb-5 flex flex-wrap gap-2 items-center">
+          <span class="text-xs font-bold text-slate-500 mr-1">選項：</span>
+          <button onclick="speakText('useful')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold hover:border-brand-400 transition cursor-pointer"><span class="text-brand-600 font-bold">(A)</span> useful <i class="fa-solid fa-volume-low text-xs text-slate-400 ml-1"></i></button>
+          <button onclick="speakText('admits')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold hover:border-brand-400 transition cursor-pointer"><span class="text-brand-600 font-bold">(B)</span> admits <i class="fa-solid fa-volume-low text-xs text-slate-400 ml-1"></i></button>
+          <button onclick="speakText('turn to')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold hover:border-brand-400 transition cursor-pointer"><span class="text-brand-600 font-bold">(C)</span> turn to <i class="fa-solid fa-volume-low text-xs text-slate-400 ml-1"></i></button>
+          <button onclick="speakText('notices')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold hover:border-brand-400 transition cursor-pointer"><span class="text-brand-600 font-bold">(D)</span> notices <i class="fa-solid fa-volume-low text-xs text-slate-400 ml-1"></i></button>
+          <button onclick="speakText('stuck')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold hover:border-brand-400 transition cursor-pointer"><span class="text-brand-600 font-bold">(E)</span> stuck <i class="fa-solid fa-volume-low text-xs text-slate-400 ml-1"></i></button>
+        </div>
+
+        <!-- 互動文章段落 -->
+        <div class="bg-gradient-to-b from-slate-50 to-white border border-slate-200 rounded-2xl p-5 sm:p-6 leading-loose text-base sm:text-lg text-slate-800 shadow-inner">
+          Ryan’s mom is surprised to find that Ryan has finished all his homework. Ryan tells her that he used AI to help him. When his mom checks his math homework, she
+          <span class="inline-flex items-center mx-1 align-middle">
+            <select id="c-select-10" aria-label="第10題空格" class="rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">10. 請選擇</option>
+              <option value="A">(A) useful</option>
+              <option value="B">(B) admits</option>
+              <option value="C">(C) turn to</option>
+              <option value="D">(D) notices</option>
+              <option value="E">(E) stuck</option>
+            </select>
+          </span>
+          that although the answers are correct, some of the steps do not make sense. Ryan
+          <span class="inline-flex items-center mx-1 align-middle">
+            <select id="c-select-11" aria-label="第11題空格" class="rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">11. 請選擇</option>
+              <option value="A">(A) useful</option>
+              <option value="B">(B) admits</option>
+              <option value="C">(C) turn to</option>
+              <option value="D">(D) notices</option>
+              <option value="E">(E) stuck</option>
+            </select>
+          </span>
+          that he copied the solutions AI provided without checking them because he wanted to finish his homework quickly. His mom explains that using AI in this way could keep him from learning how to solve problems on his own. If he does not understand how to solve a problem, he might get
+          <span class="inline-flex items-center mx-1 align-middle">
+            <select id="c-select-12" aria-label="第12題空格" class="rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">12. 請選擇</option>
+              <option value="A">(A) useful</option>
+              <option value="B">(B) admits</option>
+              <option value="C">(C) turn to</option>
+              <option value="D">(D) notices</option>
+              <option value="E">(E) stuck</option>
+            </select>
+          </span>
+          when he sees a similar question on a test. She tells him that AI can be
+          <span class="inline-flex items-center mx-1 align-middle">
+            <select id="c-select-13" aria-label="第13題空格" class="rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">13. 請選擇</option>
+              <option value="A">(A) useful</option>
+              <option value="B">(B) admits</option>
+              <option value="C">(C) turn to</option>
+              <option value="D">(D) notices</option>
+              <option value="E">(E) stuck</option>
+            </select>
+          </span>
+          for checking ideas, going over difficult steps, and providing examples. She suggests that he should try doing his homework on his own first and only
+          <span class="inline-flex items-center mx-1 align-middle">
+            <select id="c-select-14" aria-label="第14題空格" class="rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">14. 請選擇</option>
+              <option value="A">(A) useful</option>
+              <option value="B">(B) admits</option>
+              <option value="C">(C) turn to</option>
+              <option value="D">(D) notices</option>
+              <option value="E">(E) stuck</option>
+            </select>
+          </span>
+          AI when he needs help.
+        </div>
+
+        <!-- 逐題詳解區 (批改後顯示) -->
+        <div id="partC-explanations" class="mt-5 space-y-3 hidden"></div>
+
+        <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+          <button onclick="switchTab('partB')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-all cursor-pointer">
+            <i class="fa-solid fa-arrow-left mr-1"></i> 上一部分
+          </button>
+          <button onclick="switchTab('partD')" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all flex items-center gap-2 cursor-pointer">
+            前往下一部分：Part D 翻譯填空 <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PART D: 翻譯填空 ==================== -->
+    <section id="section-partD" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-6">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold mb-1">Part D • 配分 20% (每題 10 分)</span>
+            <h2 class="text-xl font-extrabold text-slate-900">D. 翻譯填空訂正</h2>
+            <p class="text-sm text-slate-500 mt-0.5">請根據中文提示，在空格內填入適當的英文片語或字詞。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="gradePartD()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-check-double"></i> 批改 Part D
+            </button>
+            <button onclick="resetPartD()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-semibold transition-all cursor-pointer" title="重新作答">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="partD-questions" class="space-y-5">
+          <!-- 由 JS 渲染題目 15~16 -->
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+          <button onclick="switchTab('partC')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-all cursor-pointer">
+            <i class="fa-solid fa-arrow-left mr-1"></i> 上一部分
+          </button>
+          <button onclick="switchTab('partE')" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-bold transition-all flex items-center gap-2 cursor-pointer">
+            前往 Part E：AI 主題聽力訓練 <i class="fa-solid fa-headphones"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PART E: 聽力訓練 (3題) ==================== -->
+    <section id="section-partE" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-6">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-cyan-50 text-cyan-700 text-xs font-bold mb-1">Part E • 仿全民英檢 / 多益聽力題型</span>
+            <h2 class="text-xl font-extrabold text-slate-900">E. AI 主題延伸聽力訓練 (共 3 題)</h2>
+            <p class="text-sm text-slate-500 mt-0.5">點擊播放鍵聆聽英語語音（可切換正常 1.0x 或慢速 0.8x），作答後可查看逐字稿與中文翻譯。</p>
+          </div>
+          <!-- 語速切換器 -->
+          <div class="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl self-start sm:self-auto">
+            <span class="text-xs font-bold text-slate-500 pl-2">語速：</span>
+            <button onclick="setListenRate(0.8)" id="rate-08" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition cursor-pointer">0.8x 慢速</button>
+            <button onclick="setListenRate(1.0)" id="rate-10" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-cyan-700 shadow-sm transition cursor-pointer">1.0x 正常</button>
+          </div>
+        </div>
+
+        <div class="space-y-6">
+          <!-- 第 1 題：圖片題 -->
+          <div class="border border-slate-200 rounded-2xl p-5 bg-slate-50/50">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-3 py-1 rounded-full bg-cyan-600 text-white text-xs font-bold">第 1 題 • 看圖辨義 (圖片題)</span>
+                <span class="text-[11px] font-semibold text-cyan-800 bg-cyan-100 px-2.5 py-0.5 rounded-lg">涵蓋字彙：solution, assume, material, support</span>
+              </div>
+              <button onclick="playListeningQ1()" id="btn-play-q1" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-bold shadow-sm transition flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-play"></i> 播放題目與四個選項 (A)~(D)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center mt-4">
+              <!-- 情境 SVG 插畫：兩位學生在書桌前一起看參考資料(material)與筆電，高年級生正在協助/支持(support)同學找出解題辦法(solution) -->
+              <div class="md:col-span-6 bg-white rounded-2xl p-3 border border-slate-200 shadow-sm">
+                <svg viewBox="0 0 420 265" class="w-full h-auto rounded-xl" role="img" aria-label="兩位學生在書桌前一起閱讀參考資料與筆電，其中一位同學正熱情協助另一位找出數學解題辦法">
+                  <!-- 背景牆面與窗戶 -->
+                  <rect width="420" height="265" fill="#f8fafc"/>
+                  <rect x="24" y="18" width="104" height="84" rx="8" fill="#e0f2fe" stroke="#94a3b8" stroke-width="2"/>
+                  <line x1="76" y1="18" x2="76" y2="102" stroke="#94a3b8" stroke-width="2"/>
+                  <line x1="24" y1="60" x2="128" y2="60" stroke="#94a3b8" stroke-width="2"/>
+
+                  <!-- 牆上白板 / 提示海報 -->
+                  <rect x="275" y="18" width="122" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+                  <text x="288" y="40" fill="#4f46e5" font-size="10" font-weight="bold" font-family="sans-serif">Study Group</text>
+                  <line x1="288" y1="50" x2="380" y2="50" stroke="#e2e8f0" stroke-width="2"/>
+                  <text x="288" y="66" fill="#0d9488" font-size="9" font-weight="bold" font-family="sans-serif">Step 1 → Solution!</text>
+
+                  <!-- 右側學生 (學長/同學正指著筆記本提供 support 協助找 solution) -->
+                  <g transform="translate(245, 62)">
+                    <!-- 頭髮與頭 -->
+                    <circle cx="46" cy="30" r="21" fill="#1e293b"/>
+                    <circle cx="42" cy="33" r="18" fill="#fed7aa"/>
+                    <!-- 友善微笑與眼神 -->
+                    <circle cx="35" cy="31" r="2" fill="#1e293b"/>
+                    <path d="M33 40 Q38 45 43 40" stroke="#9a3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    <!-- 身體 -->
+                    <path d="M18 55 C18 50, 66 50, 66 55 L72 132 L12 132 Z" fill="#0d9488"/>
+                    <!-- 伸手指向筆記本上的解答步驟 -->
+                    <path d="M24 68 L-26 114" stroke="#fed7aa" stroke-width="10" stroke-linecap="round"/>
+                    <circle cx="-28" cy="115" r="5" fill="#fed7aa"/>
+                  </g>
+
+                  <!-- 左側學生 (專心聆聽並看著 study material 與 laptop) -->
+                  <g transform="translate(88, 76)">
+                    <!-- 頭髮與頭 -->
+                    <path d="M24 28 C24 9, 64 9, 64 28 Z" fill="#334155"/>
+                    <circle cx="44" cy="33" r="18" fill="#fde68a"/>
+                    <circle cx="51" cy="32" r="2" fill="#1e293b"/>
+                    <path d="M46 41 Q51 44 55 40" stroke="#9a3412" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                    <!-- 身體 -->
+                    <path d="M20 54 C20 50, 68 50, 68 54 L74 118 L14 118 Z" fill="#4f46e5"/>
+                    <!-- 手放在書桌筆記旁 -->
+                    <path d="M56 68 L88 106" stroke="#fde68a" stroke-width="9" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- 書桌 -->
+                  <rect x="28" y="192" width="364" height="14" rx="5" fill="#92400e"/>
+                  <rect x="52" y="206" width="16" height="58" fill="#78350f"/>
+                  <rect x="352" y="206" width="16" height="58" fill="#78350f"/>
+
+                  <!-- 筆電 (左側) -->
+                  <g transform="translate(52, 136)">
+                    <rect x="0" y="0" width="72" height="50" rx="5" fill="#1e293b"/>
+                    <rect x="4" y="4" width="64" height="42" rx="3" fill="#0f172a"/>
+                    <text x="12" y="23" fill="#38bdf8" font-size="10" font-weight="bold" font-family="sans-serif">Notes &amp; AI</text>
+                    <line x1="12" y1="31" x2="56" y2="31" stroke="#4ade80" stroke-width="2.5"/>
+                    <rect x="-6" y="50" width="84" height="6" rx="2" fill="#64748b"/>
+                  </g>
+
+                  <!-- 攤開的參考資料 (Study Material) 與解題筆記 (Solution) -->
+                  <g transform="translate(158, 174)">
+                    <polygon points="0,18 88,18 98,0 10,0" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+                    <line x1="49" y1="0" x2="44" y2="18" stroke="#cbd5e1" stroke-width="1.5"/>
+                    <text x="15" y="12" fill="#4f46e5" font-size="7.5" font-weight="bold" font-family="sans-serif">MATERIAL</text>
+                    <text x="54" y="12" fill="#059669" font-size="7.5" font-weight="bold" font-family="sans-serif">SOLUTION</text>
+                  </g>
+
+                  <!-- 疊放的參考書 (右側) -->
+                  <g transform="translate(310, 172)">
+                    <rect x="0" y="10" width="54" height="10" rx="2" fill="#6366f1"/>
+                    <rect x="4" y="0" width="48" height="10" rx="2" fill="#06b6d4"/>
+                  </g>
+                </svg>
+                <p class="text-center text-xs text-slate-400 mt-1.5">請仔細聆聽語音，選出最符合上圖情境的描述</p>
+              </div>
+
+              <!-- 作答選項區 -->
+              <div class="md:col-span-6 space-y-2.5">
+                <p class="text-sm font-bold text-slate-700 mb-2">請選擇最符合圖片的敘述：</p>
+                <div id="q1-options" class="space-y-2">
+                  <!-- 由 JS 渲染選項按鈕 -->
+                </div>
+                <div id="q1-feedback" class="hidden mt-3 p-3.5 rounded-xl text-sm"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 第 2 題：回答題 -->
+          <div class="border border-slate-200 rounded-2xl p-5 bg-slate-50/50">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-3 py-1 rounded-full bg-cyan-600 text-white text-xs font-bold">第 2 題 • 問答應對 (回答題)</span>
+                <span class="text-[11px] font-semibold text-cyan-800 bg-cyan-100 px-2.5 py-0.5 rounded-lg">涵蓋字彙：reasonable, figure out</span>
+              </div>
+              <button onclick="playListeningQ2()" id="btn-play-q2" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-bold shadow-sm transition flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-play"></i> 播放問題與選項語音
+              </button>
+            </div>
+            <p class="text-sm text-slate-600 mb-3">請聆聽問題後，從下方三個選項中選出最適合的回應（可點擊選項旁小喇叭試聽選項發音）：</p>
+            <div id="q2-options" class="space-y-2"></div>
+            <div id="q2-feedback" class="hidden mt-3 p-3.5 rounded-xl text-sm"></div>
+          </div>
+
+          <!-- 第 3 題：對話題 -->
+          <div class="border border-slate-200 rounded-2xl p-5 bg-slate-50/50">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-3 py-1 rounded-full bg-cyan-600 text-white text-xs font-bold">第 3 題 • 簡短對話 (對話題)</span>
+                <span class="text-[11px] font-semibold text-cyan-800 bg-cyan-100 px-2.5 py-0.5 rounded-lg">涵蓋字彙：get stuck, tutor, from now on</span>
+              </div>
+              <button onclick="playListeningQ3()" id="btn-play-q3" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-bold shadow-sm transition flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-play"></i> 播放男女對話與問題
+              </button>
+            </div>
+            <p class="text-sm text-slate-600 mb-3">請聆聽一段男女學生的對話及隨後的問題，選出正確答案：</p>
+            <div id="q3-options" class="space-y-2"></div>
+            <div id="q3-feedback" class="hidden mt-3 p-3.5 rounded-xl text-sm"></div>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+          <button onclick="switchTab('partD')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-all cursor-pointer">
+            <i class="fa-solid fa-arrow-left mr-1"></i> 上一部分
+          </button>
+          <button onclick="switchTab('partF')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-all flex items-center gap-2 cursor-pointer">
+            前往 Part F：單字片語發音檢測 <i class="fa-solid fa-microphone"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PART F: 單字片語發音檢測 & 總成績單 ==================== -->
+    <section id="section-partF" class="tab-section hidden space-y-6">
+      <div class="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold mb-1">Part F • AI 語音辨識發音評分</span>
+            <h2 class="text-xl font-extrabold text-slate-900">F. 核心單字片語發音檢測</h2>
+            <p class="text-sm text-slate-500 mt-0.5">先點擊「聽示範發音」熟悉語調，再按下「開始錄音檢測」大聲唸出單字或片語！</p>
+          </div>
+          <div id="speech-support-badge" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 self-start sm:self-auto">
+            正在偵測麥克風支援度...
+          </div>
+        </div>
+
+        <!-- Google Apps Script (GAS) 嵌入環境麥克風權限友善提醒 -->
+        <div id="gas-iframe-notice" class="hidden mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5">
+            <i class="fa-solid fa-shield-halved text-amber-600 text-base mt-0.5"></i>
+            <div>
+              <p class="font-bold">Google Apps Script 網頁應用程式偵測提醒</p>
+              <p class="text-amber-800 mt-0.5">若您的瀏覽器或裝置限制在內嵌框架中使用麥克風，請點擊網址列右側的「允許麥克風」，或使用卡片下方的「模擬發音評分」完成練習。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 個核心單字片語卡片 -->
+        <div id="pronunciation-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- 由 JS 渲染 -->
+        </div>
+      </div>
+
+      <!-- 總成績單與學習報告 -->
+      <div class="bg-gradient-to-br from-slate-900 via-brand-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5 mb-6">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-cyan-400">Learning Summary Report</span>
+            <h3 class="text-2xl font-extrabold mt-1">個人學習成果與總成績單</h3>
+            <p class="text-sm text-slate-300 mt-0.5">即時彙整你的考卷訂正、聽力理解與口說發音檢測表現</p>
+          </div>
+          <button onclick="copyReportToClipboard()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-sm font-bold transition flex items-center gap-2 self-start sm:self-auto cursor-pointer">
+            <i class="fa-regular fa-copy"></i> 複製成績報告
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          <!-- 考卷訂正總分 -->
+          <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
+            <div class="text-xs text-slate-300 font-semibold">考卷訂正得分 (Part A~D)</div>
+            <div class="text-3xl font-black text-white mt-1"><span id="report-exam-score">0</span> <span class="text-sm font-normal text-slate-300">/ 100 分</span></div>
+            <div class="mt-2 text-xs text-slate-300 space-y-0.5" id="report-exam-breakdown">
+              Part A: 0/20 • Part B: 0/35 • Part C: 0/25 • Part D: 0/20
+            </div>
+          </div>
+
+          <!-- 聽力訓練得分 -->
+          <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
+            <div class="text-xs text-slate-300 font-semibold">AI 主題聽力訓練 (Part E)</div>
+            <div class="text-3xl font-black text-cyan-400 mt-1"><span id="report-listen-score">0</span> <span class="text-sm font-normal text-slate-300">/ 3 題答對</span></div>
+            <div class="mt-2 text-xs text-slate-300" id="report-listen-status">尚未完成全部聽力題目</div>
+          </div>
+
+          <!-- 口說發音平均分 -->
+          <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
+            <div class="text-xs text-slate-300 font-semibold">單字片語發音均分 (Part F)</div>
+            <div class="text-3xl font-black text-emerald-400 mt-1"><span id="report-speak-score">--</span> <span class="text-sm font-normal text-slate-300">分</span></div>
+            <div class="mt-2 text-xs text-slate-300" id="report-speak-status">已完成 0 / 5 個發音檢測</div>
+          </div>
+        </div>
+
+        <!-- 教師 AI 學習建議 -->
+        <div class="bg-white/5 rounded-2xl p-4 border border-white/10 flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-brand-500/30 text-brand-300 flex items-center justify-center shrink-0 mt-0.5">
+            <i class="fa-solid fa-graduation-cap"></i>
+          </div>
+          <div>
+            <div class="text-sm font-bold text-white">學習評語與建議</div>
+            <p id="report-comment" class="text-sm text-slate-300 mt-1 leading-relaxed">
+              歡迎開始進行考卷訂正與聽說練習！完成各部分測驗後，系統會自動為你分析強項與需要加強的單字片語。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. 資料庫與題庫設定
+    // ==========================================
+
+    // Part A 題庫 (每題 5 分，共 20 分)
+    const partAData = [
+      {
+        id: 1,
+        prefix: "Ian found some useful",
+        suffix: "for his history report.",
+        hint: "information that is used for a particular purpose",
+        answer: "material",
+        pos: "n. [U] 資料，素材",
+        translation: "伊恩為他的歷史報告找到了一些有用的資料。",
+        explanation: "括弧定義為「用於特定目的的資訊」，故填入不可數名詞 material（資料、素材）。"
+      },
+      {
+        id: 2,
+        prefix: "Hank’s request was",
+        suffix: ", so the manager agreed.",
+        hint: "sensible and acceptable",
+        answer: "reasonable",
+        pos: "adj. 合理的，通情達理的",
+        translation: "漢克的要求很合理，所以經理答應了。",
+        explanation: "be 動詞 was 後方需接形容詞作主詞補語，定義「明智且可接受的」即為 reasonable。"
+      },
+      {
+        id: 3,
+        prefix: "Jack",
+        suffix: "the answer was correct without checking it.",
+        hint: "to believe something is true without proof",
+        answer: "assumed",
+        pos: "v. 假定，以為 (assume 的過去式)",
+        translation: "傑克沒有檢查就以為答案是正確的。",
+        explanation: "定義為「在沒有證據下相信某事為真」，動詞為 assume；因句中時態為過去式 (was)，故須變化為 assumed。"
+      },
+      {
+        id: 4,
+        prefix: "My parents hired a",
+        suffix: "to help me with my homework.",
+        hint: "someone who gives private lessons to students",
+        answer: "tutor",
+        pos: "n. [C] 家教，私人導師",
+        translation: "我父母請了一位家教來幫我輔導功課。",
+        explanation: "不定冠詞 a 後接單數可數名詞，定義「給學生一對一私人課程的人」即為 tutor（家教）。"
+      }
+    ];
+
+    // Part B 題庫 (每題 7 分，共 35 分)
+    const partBOptions = [
+      { code: "A", word: "support", pos: "v.", meaning: "支持；協助" },
+      { code: "B", word: "compared", pos: "v.", meaning: "比較 (過去式)" },
+      { code: "C", word: "rely", pos: "v.", meaning: "依賴 (常接 on)" },
+      { code: "D", word: "replace", pos: "v.", meaning: "取代，替換" },
+      { code: "E", word: "missed", pos: "v.", meaning: "錯過 (過去式)" },
+      { code: "F", word: "senior", pos: "adj.", meaning: "高年級的；資深的" }
+    ];
+
+    const partBData = [
+      {
+        id: 5,
+        prefix: "Many people worry that robots may",
+        suffix: "some workers in the future.",
+        answer: "D",
+        answerWord: "replace",
+        translation: "許多人擔心未來機器人可能會取代一些工人。",
+        explanation: "助動詞 may 後接原形動詞。依句意「機器人未來可能會『取代』工人」，故選 (D) replace。"
+      },
+      {
+        id: 6,
+        prefix: "Amy",
+        suffix: "the prices of the two dresses before deciding which one to buy.",
+        answer: "B",
+        answerWord: "compared",
+        translation: "艾美在決定要買哪一件洋裝之前，先比較了兩件的價格。",
+        explanation: "句意為「在決定買哪件之前先『比較』兩件洋裝的價格」，且前後為過去時間脈絡，故選 (B) compared。"
+      },
+      {
+        id: 7,
+        prefix: "Some",
+        suffix: "students helped the junior students prepare for the school event.",
+        answer: "F",
+        answerWord: "senior",
+        translation: "一些高年級學生幫助低年級學生準備學校活動。",
+        explanation: "與後半句的 junior students（低年級學生）相對應，此處應填「高年級的」，故選 (F) senior。"
+      },
+      {
+        id: 8,
+        prefix: "The couple arrived too late and",
+        suffix: "the beginning of the movie.",
+        answer: "E",
+        answerWord: "missed",
+        translation: "這對情侶太晚到了，錯過了電影的開頭。",
+        explanation: "and 連接對等過去式動詞 arrived，依句意「太晚到而『錯過』電影開頭」，故選 (E) missed。"
+      },
+      {
+        id: 9,
+        prefix: "The new program is designed to",
+        suffix: "students who need extra help.",
+        answer: "A",
+        answerWord: "support",
+        translation: "這項新計畫旨在協助需要額外幫助的學生。",
+        explanation: "be designed to + 原形動詞（旨在做某事），句意為「協助、支持需要額外幫助的學生」，故選 (A) support。"
+      }
+    ];
+
+    // Part C 詳解 (每題 5 分，共 25 分)
+    const partCData = {
+      10: {
+        answer: "D",
+        word: "notices",
+        explanation: "主詞 she 為第三人稱單數且全文為現在式，後接 that 子句表示「注意到」雖然答案正確但步驟不合理，故選 (D) notices。"
+      },
+      11: {
+        answer: "B",
+        word: "admits",
+        explanation: "媽媽發現步驟有問題後，Ryan「承認」他沒有檢查就直接抄襲 AI 提供的解答，主詞為三單，故選 (B) admits。"
+      },
+      12: {
+        answer: "E",
+        word: "stuck",
+        explanation: "get stuck 為常用片語，意為「卡住、陷入困境」。句意：如果在考試看到類似題目時他可能會卡住，故選 (E) stuck。"
+      },
+      13: {
+        answer: "A",
+        word: "useful",
+        explanation: "be useful for + V-ing 表示「對……是有用的」。媽媽告訴他 AI 對於檢查想法、複習困難步驟很有幫助，故選 (A) useful。"
+      },
+      14: {
+        answer: "C",
+        word: "turn to",
+        explanation: "turn to sb./sth. 意為「向……求助」。對等連接詞 and 連接前面的 try (原形動詞)，故此處亦用原形 (C) turn to。"
+      }
+    };
+
+    // Part D 題庫 (每題 10 分，共 20 分)
+    const partDData = [
+      {
+        id: 15,
+        chinese: "莎拉在店裡看了看，但沒有買任何東西。",
+        prefix: "Sarah",
+        suffix: "the store but didn’t buy anything.",
+        standardAnswer: "took a look around",
+        acceptedAnswers: ["took a look around", "looked around", "had a look around"],
+        fullSentence: "Sarah took a look around the store but didn’t buy anything.",
+        explanation: "「在……四處看看」可用片語 take a look around 或 look around；因後半句為過去式 didn't buy，動詞須用過去式 took a look around。"
+      },
+      {
+        id: 16,
+        chinese: "計畫失敗後，這個團隊想出了一個解決辦法。",
+        prefix: "The team",
+        suffix: "a solution after the plan failed.",
+        standardAnswer: "figured out",
+        acceptedAnswers: ["figured out", "came up with"],
+        fullSentence: "The team figured out a solution after the plan failed.",
+        explanation: "「想出、理解、解決」的核心片語為 figure out；因句尾為過去式 failed，故須變化為過去式 figured out。"
+      }
+    ];
+    // Part E 聽力訓練題庫 (3 題，嚴格融入指定字彙片語)
+    const listeningData = {
+      q1: {
+        prompt: "Look at the picture. Which statement best describes the picture?",
+        options: [
+          { code: "A", text: "One student is throwing away all the study material on the floor." },
+          { code: "B", text: "A student is supporting his classmate to find a solution using the study material." },
+          { code: "C", text: "The two students are sleeping because they assume the test is canceled." },
+          { code: "D", text: "The girl is refusing any support and closing her laptop angrily." }
+        ],
+        answer: "B",
+        transcript: "Narrator: Look at the picture.\n(A) One student is throwing away all the study material on the floor.\n(B) A student is supporting his classmate to find a solution using the study material.\n(C) The two students are sleeping because they assume the test is canceled.\n(D) The girl is refusing any support and closing her laptop angrily.",
+        translation: "【翻譯與字彙解析】\n(A) 一名學生正把所有的學習資料（material）丟在地上。\n(B) 一名學生正協助（supporting）他的同學利用學習資料（material）找出解題辦法（solution）。（最符合圖片情境！）\n(C) 兩名學生正在睡覺，因為他們假定（assume）考試取消了。\n(D) 女孩拒絕任何協助（support）並生氣地關上筆電。"
+      },
+      q2: {
+        questionText: "Do you think it is reasonable to ask AI to explain difficult steps when we cannot figure out a math problem?",
+        options: [
+          { code: "A", text: "Yes, that sounds reasonable because it helps us figure out the solution on our own." },
+          { code: "B", text: "No, I already finished eating lunch in the cafeteria ten minutes ago." },
+          { code: "C", text: "Yes, we should never check our answers before handing in the test paper." }
+        ],
+        answer: "A",
+        transcript: "Question: Do you think it is reasonable to ask AI to explain difficult steps when we cannot figure out a math problem?\n(A) Yes, that sounds reasonable because it helps us figure out the solution on our own.\n(B) No, I already finished eating lunch in the cafeteria ten minutes ago.\n(C) Yes, we should never check our answers before handing in the test paper.",
+        translation: "【問題翻譯】你認為當我們想不出（figure out）數學題的解法時，請 AI 解釋困難步驟是合理的（reasonable）嗎？\n(A) 是的，這聽起來很合理（reasonable），因為這能幫助我們靠自己理解出（figure out）解法。（正確回應！）\n(B) 不，我十分鐘前就已經在餐廳吃完午餐了。\n(C) 是的，我們在交考卷前絕對不應該檢查答案。"
+      },
+      q3: {
+        dialogue: [
+          { speaker: "Boy", pitch: 0.9, text: "I always get stuck on my English and math homework, so I copied answers from AI yesterday." },
+          { speaker: "Girl", pitch: 1.25, text: "That won't help you on the real exam! My parents hired a tutor for me, and she taught me how to review step by step." },
+          { speaker: "Boy", pitch: 0.9, text: "You're right. From now on, I'll try doing the work myself first and ask my tutor or teacher when I get stuck." }
+        ],
+        questionText: "What does the boy decide to do from now on?",
+        options: [
+          { code: "A", text: "Copy all AI answers quickly without reading them." },
+          { code: "B", text: "Stop doing his homework whenever he gets stuck." },
+          { code: "C", text: "Try doing homework on his own first and ask a tutor or teacher when he gets stuck." },
+          { code: "D", text: "Ask the girl to write his reports for him every week." }
+        ],
+        answer: "C",
+        transcript: "Boy: I always get stuck on my English and math homework, so I copied answers from AI yesterday.\nGirl: That won't help you on the real exam! My parents hired a tutor for me, and she taught me how to review step by step.\nBoy: You're right. From now on, I'll try doing the work myself first and ask my tutor or teacher when I get stuck.\nQuestion: What does the boy decide to do from now on?",
+        translation: "【對話翻譯與字彙解析】\n男生：我寫英文和數學作業時總是卡住（get stuck），所以我昨天直接抄了 AI 的答案。\n女生：那在真正考試時對你沒有幫助喔！我爸媽幫我請了一位家教（tutor），她教我如何一步步複習。\n男生：你說得對。從現在起（From now on），我會先試著自己寫作業，當我卡住（get stuck）時再請教家教（tutor）或老師。\n問題：男生決定從現在起（from now on）怎麼做？ -> 正確答案為 (C)。"
+      }
+    };
+
+    // Part F 發音檢測單字片語庫
+    const pronunciationData = [
+      {
+        id: "w1",
+        target: "material",
+        phonetic: "/məˈtɪriəl/",
+        pos: "n.",
+        meaning: "資料，素材；材料",
+        example: "Ian found some useful material for his history report."
+      },
+      {
+        id: "w2",
+        target: "reasonable",
+        phonetic: "/ˈriːznəbl/",
+        pos: "adj.",
+        meaning: "合理的，通情達理的",
+        example: "Hank’s request was reasonable, so the manager agreed."
+      },
+      {
+        id: "w3",
+        target: "assumed",
+        phonetic: "/əˈsuːmd/",
+        pos: "v.",
+        meaning: "假定，以為 (assume 的過去式)",
+        example: "Jack assumed the answer was correct without checking it."
+      },
+      {
+        id: "w4",
+        target: "tutor",
+        phonetic: "/ˈtuːtər/",
+        pos: "n.",
+        meaning: "家教，私人導師",
+        example: "My parents hired a tutor to help me with my homework."
+      },
+      {
+        id: "w5",
+        target: "figure out",
+        phonetic: "/ˈfɪɡjər aʊt/",
+        pos: "phr.",
+        meaning: "想出，理解，解決",
+        example: "The team figured out a solution after the plan failed."
+      }
+    ];
+
+    // ==========================================
+    // 2. 全域狀態管理
+    // ==========================================
+    const appState = {
+      scores: {
+        partA: 0,
+        partB: 0,
+        partC: 0,
+        partD: 0
+      },
+      completedItems: new Set(), // 追蹤完成的題目 ID (總共 16考卷題 + 3聽力題 + 5發音題 = 24項)
+      listening: {
+        rate: 1.0,
+        q1Correct: null,
+        q2Correct: null,
+        q3Correct: null
+      },
+      pronunciation: {} // { w1: { score: 95, transcript: 'material' }, ... }
+    };
+
+    // ==========================================
+    // 3. 工具函式：Toast 訊息提示 & TTS 語音朗讀
+    // ==========================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-600 text-white border-emerald-500",
+        error: "bg-rose-600 text-white border-rose-500",
+        warning: "bg-amber-500 text-white border-amber-400",
+        info: "bg-slate-800 text-white border-slate-700"
+      };
+      const icons = {
+        success: "fa-circle-check",
+        error: "fa-circle-exclamation",
+        warning: "fa-triangle-exclamation",
+        info: "fa-circle-info"
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg border text-sm font-semibold transition-all duration-300 transform translate-y-0 opacity-100 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "-translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function speakText(text, rate = 0.95, pitch = 1.0, onEndCallback = null) {
+      if (!("speechSynthesis" in window)) {
+        showToast("您的瀏覽器不支援語音朗讀功能。", "warning");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.rate = rate;
+      utterance.pitch = pitch;
+
+      // 嘗試挑選較自然的英語語音
+      const voices = window.speechSynthesis.getVoices();
+      const enVoice = voices.find(v => v.lang.includes("en-US") && (v.name.includes("Google") || v.name.includes("Samantha") || v.name.includes("Natural"))) || voices.find(v => v.lang.includes("en-US"));
+      if (enVoice) utterance.voice = enVoice;
+
+      if (onEndCallback) {
+        utterance.onend = onEndCallback;
+      }
+      window.speechSynthesis.speak(utterance);
+    }
+
+    // 依序朗讀多段語音 (用於聽力題)
+    function speakSequence(items, rate = 1.0) {
+      if (!("speechSynthesis" in window)) {
+        showToast("您的瀏覽器不支援語音朗讀功能。", "warning");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      let idx = 0;
+      function next() {
+        if (idx >= items.length) return;
+        const item = items[idx++];
+        const u = new SpeechSynthesisUtterance(item.text);
+        u.lang = "en-US";
+        u.rate = rate;
+        u.pitch = item.pitch || 1.0;
+        u.onend = () => setTimeout(next, 350);
+        window.speechSynthesis.speak(u);
+      }
+      next();
+    }
+
+    // ==========================================
+    // 4. 分頁切換與進度儀表板更新
+    // ==========================================
+    function switchTab(tabId) {
+      window.speechSynthesis && window.speechSynthesis.cancel();
+      document.querySelectorAll(".tab-section").forEach(sec => sec.classList.add("hidden"));
+      document.getElementById(`section-${tabId}`).classList.remove("hidden");
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.className = "tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer";
+      });
+      const activeBtn = document.getElementById(`tab-${tabId}`);
+      activeBtn.className = "tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-brand-600 text-white shadow-sm cursor-pointer";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function updateDashboard() {
+      const examTotal = appState.scores.partA + appState.scores.partB + appState.scores.partC + appState.scores.partD;
+      document.getElementById("dash-exam-score").textContent = examTotal;
+      document.getElementById("report-exam-score").textContent = examTotal;
+      document.getElementById("report-exam-breakdown").textContent =
+        `Part A: ${appState.scores.partA}/20 • Part B: ${appState.scores.partB}/35 • Part C: ${appState.scores.partC}/25 • Part D: ${appState.scores.partD}/20`;
+
+      // 聽力得分
+      let listenCorrect = 0;
+      let listenAnswered = 0;
+      ["q1Correct", "q2Correct", "q3Correct"].forEach(k => {
+        if (appState.listening[k] !== null) {
+          listenAnswered++;
+          if (appState.listening[k]) listenCorrect++;
+        }
+      });
+      document.getElementById("dash-listen-score").textContent = listenCorrect;
+      document.getElementById("report-listen-score").textContent = listenCorrect;
+      document.getElementById("report-listen-status").textContent =
+        listenAnswered === 0 ? "尚未作答聽力題目" : `已完成 ${listenAnswered} / 3 題，答對 ${listenCorrect} 題`;
+
+      // 口說均分
+      const speakEntries = Object.values(appState.pronunciation);
+      if (speakEntries.length > 0) {
+        const avg = Math.round(speakEntries.reduce((acc, cur) => acc + cur.score, 0) / speakEntries.length);
+        document.getElementById("dash-speak-score").textContent = avg;
+        document.getElementById("report-speak-score").textContent = avg;
+        document.getElementById("report-speak-status").textContent = `已完成 ${speakEntries.length} / 5 個單字片語發音檢測`;
+      } else {
+        document.getElementById("dash-speak-score").textContent = "--";
+        document.getElementById("report-speak-score").textContent = "--";
+        document.getElementById("report-speak-status").textContent = "尚未進行發音檢測 (0 / 5)";
+      }
+
+      // 整體進度條 (總共 24 項)
+      const completedCount = appState.completedItems.size;
+      const pct = Math.min(100, Math.round((completedCount / 24) * 100));
+      document.getElementById("progress-bar").style.width = `${pct}%`;
+      document.getElementById("progress-text").textContent = `${pct}% 完成 (${completedCount} / 24 項)`;
+
+      // 更新學習評語
+      updateReportComment(examTotal, listenCorrect, speakEntries);
+    }
+
+    function updateReportComment(examTotal, listenCorrect, speakEntries) {
+      const commentEl = document.getElementById("report-comment");
+      if (appState.completedItems.size === 0) return;
+
+      let parts = [];
+      if (examTotal >= 85) {
+        parts.push(`考卷訂正表現非常優異（${examTotal} 分），對本課單字與文意掌握度極高！`);
+      } else if (examTotal >= 60) {
+        parts.push(`考卷訂正已達 ${examTotal} 分，建議多加複習錯題的詞性變化（如 assumed、compared 的過去式）。`);
+      } else if (examTotal > 0) {
+        parts.push(`考卷目前得分 ${examTotal} 分，請仔細閱讀各題中文解析並重新挑戰一次！`);
+      }
+
+      if (listenCorrect === 3) {
+        parts.push("聽力三題全對，具備出色的英語聽力理解力！");
+      } else if (listenCorrect > 0) {
+        parts.push(`聽力答對 ${listenCorrect} 題，建議打開逐字稿搭配 0.8x 語速再聽一次關鍵字。`);
+      }
+
+      if (speakEntries.length > 0) {
+        const avg = Math.round(speakEntries.reduce((a, b) => a + b.score, 0) / speakEntries.length);
+        if (avg >= 85) {
+          parts.push(`口說發音平均高達 ${avg} 分，發音清晰自然！`);
+        } else {
+          parts.push(`口說發音平均 ${avg} 分，可多點擊「聽示範發音」模仿重音位置（如 ma-TE-ri-al、REA-son-a-ble）。`);
+        }
+      }
+      commentEl.textContent = parts.join(" ");
+    }
+
+    // ==========================================
+    // 5. Part A: 字彙填空渲染與批改
+    // ==========================================
+    function renderPartA() {
+      const container = document.getElementById("partA-questions");
+      container.innerHTML = partAData.map(q => `
+        <div id="a-card-${q.id}" class="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all">
+          <div class="flex flex-wrap items-center gap-2 text-base sm:text-lg font-medium text-slate-800 leading-relaxed">
+            <span class="w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-sm flex items-center justify-center shrink-0">${q.id}</span>
+            <span>${q.prefix}</span>
+            <input type="text" id="a-input-${q.id}" placeholder="輸入單字..." autocomplete="off"
+              onkeydown="if(event.key==='Enter') gradePartA()"
+              class="w-36 sm:w-44 px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-brand-700 font-bold text-center focus:border-brand-600 focus:outline-none transition" />
+            <span>${q.suffix}</span>
+            <span class="text-sm text-slate-500 italic">(${q.hint})</span>
+          </div>
+          <!-- 解析區 -->
+          <div id="a-exp-${q.id}" class="hidden mt-3.5 pt-3.5 border-t border-slate-200/80 text-sm space-y-1.5"></div>
+        </div>
+      `).join("");
+    }
+
+    function gradePartA() {
+      let score = 0;
+      let allFilled = true;
+
+      partAData.forEach(q => {
+        const inputEl = document.getElementById(`a-input-${q.id}`);
+        const cardEl = document.getElementById(`a-card-${q.id}`);
+        const expEl = document.getElementById(`a-exp-${q.id}`);
+        const userVal = inputEl.value.trim().toLowerCase();
+
+        if (!userVal) allFilled = false;
+        const isCorrect = userVal === q.answer.toLowerCase();
+
+        if (isCorrect) {
+          score += 5;
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-emerald-400 bg-emerald-50/40 transition-all";
+          inputEl.className = "w-36 sm:w-44 px-3 py-1.5 rounded-xl border-2 border-emerald-500 bg-white text-emerald-700 font-bold text-center focus:outline-none";
+        } else {
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/40 transition-all";
+          inputEl.className = "w-36 sm:w-44 px-3 py-1.5 rounded-xl border-2 border-rose-400 bg-white text-rose-700 font-bold text-center focus:outline-none";
+        }
+
+        const fullSent = `${q.prefix} ${q.answer} ${q.suffix}`;
+        expEl.classList.remove("hidden");
+        expEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-xs font-bold ${isCorrect ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                ${isCorrect ? '<i class="fa-solid fa-check mr-1"></i>答對 (+5分)' : '<i class="fa-solid fa-xmark mr-1"></i>訂正'}
+              </span>
+              <span class="font-bold text-slate-900">標準答案：<span class="text-brand-700 underline decoration-2">${q.answer}</span></span>
+              <span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">${q.pos}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="speakText('${q.answer}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-brand-500 text-xs font-bold text-slate-700 cursor-pointer">
+                <i class="fa-solid fa-volume-high text-brand-600 mr-1"></i>單字發音
+              </button>
+              <button onclick="speakText('${fullSent.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-brand-500 text-xs font-bold text-slate-700 cursor-pointer">
+                <i class="fa-solid fa-play text-cyan-600 mr-1"></i>朗讀整句
+              </button>
+            </div>
+          </div>
+          <p class="text-slate-700 font-medium">中文翻譯：${q.translation}</p>
+          <p class="text-slate-600">詳解：${q.explanation}</p>
+        `;
+
+        if (userVal) appState.completedItems.add(`A-${q.id}`);
+      });
+
+      appState.scores.partA = score;
+      updateDashboard();
+      if (!allFilled) {
+        showToast("尚有空格未填寫，已為您顯示所有題目解析！", "warning");
+      } else {
+        showToast(`Part A 批改完成！得分：${score} / 20 分`, score === 20 ? "success" : "info");
+      }
+    }
+
+    function resetPartA() {
+      partAData.forEach(q => {
+        document.getElementById(`a-input-${q.id}`).value = "";
+        document.getElementById(`a-input-${q.id}`).className = "w-36 sm:w-44 px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-brand-700 font-bold text-center focus:border-brand-600 focus:outline-none transition";
+        document.getElementById(`a-card-${q.id}`).className = "p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all";
+        document.getElementById(`a-exp-${q.id}`).classList.add("hidden");
+        appState.completedItems.delete(`A-${q.id}`);
+      });
+      appState.scores.partA = 0;
+      updateDashboard();
+    }
+
+    // ==========================================
+    // 6. Part B: 字彙選填渲染與批改
+    // ==========================================
+    function renderPartB() {
+      // 渲染選項池
+      const wb = document.getElementById("partB-wordbank");
+      wb.innerHTML = partBOptions.map(opt => `
+        <button onclick="speakText('${opt.word}')" class="flex flex-col items-start p-2.5 rounded-xl bg-white border border-slate-200 hover:border-brand-400 hover:shadow-sm transition text-left cursor-pointer group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-extrabold text-brand-600">(${opt.code}) ${opt.word}</span>
+            <i class="fa-solid fa-volume-low text-xs text-slate-300 group-hover:text-brand-500"></i>
+          </div>
+          <span class="text-[11px] text-slate-500 mt-0.5">${opt.pos} ${opt.meaning}</span>
+        </button>
+      `).join("");
+
+      // 渲染題目 5~9
+      const container = document.getElementById("partB-questions");
+      container.innerHTML = partBData.map(q => `
+        <div id="b-card-${q.id}" class="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all">
+          <div class="flex flex-wrap items-center gap-2 text-base sm:text-lg font-medium text-slate-800 leading-relaxed">
+            <span class="w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-sm flex items-center justify-center shrink-0">${q.id}</span>
+            <select id="b-select-${q.id}" aria-label="第${q.id}題選項" class="px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-brand-700 font-bold text-sm sm:text-base focus:border-brand-600 focus:outline-none cursor-pointer">
+              <option value="">選擇代號</option>
+              ${partBOptions.map(o => `<option value="${o.code}">(${o.code}) ${o.word}</option>`).join("")}
+            </select>
+            <span>${q.prefix}</span>
+            <span class="inline-block w-16 border-b-2 border-slate-400 mx-1"></span>
+            <span>${q.suffix}</span>
+          </div>
+          <div id="b-exp-${q.id}" class="hidden mt-3.5 pt-3.5 border-t border-slate-200/80 text-sm space-y-1.5"></div>
+        </div>
+      `).join("");
+    }
+
+    function gradePartB() {
+      let score = 0;
+      partBData.forEach(q => {
+        const selEl = document.getElementById(`b-select-${q.id}`);
+        const cardEl = document.getElementById(`b-card-${q.id}`);
+        const expEl = document.getElementById(`b-exp-${q.id}`);
+        const userVal = selEl.value;
+        const isCorrect = userVal === q.answer;
+
+        if (isCorrect) {
+          score += 7;
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-emerald-400 bg-emerald-50/40 transition-all";
+        } else {
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/40 transition-all";
+        }
+
+        const fullSent = `${q.prefix} ${q.answerWord} ${q.suffix}`;
+        expEl.classList.remove("hidden");
+        expEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-xs font-bold ${isCorrect ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                ${isCorrect ? '<i class="fa-solid fa-check mr-1"></i>答對 (+7分)' : '<i class="fa-solid fa-xmark mr-1"></i>訂正'}
+              </span>
+              <span class="font-bold text-slate-900">正確答案：<span class="text-brand-700">(${q.answer}) ${q.answerWord}</span></span>
+            </div>
+            <button onclick="speakText('${fullSent.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-brand-500 text-xs font-bold text-slate-700 cursor-pointer">
+              <i class="fa-solid fa-volume-high text-cyan-600 mr-1"></i>朗讀完整句子
+            </button>
+          </div>
+          <p class="text-slate-700 font-medium">中文翻譯：${q.translation}</p>
+          <p class="text-slate-600">詳解：${q.explanation}</p>
+        `;
+        if (userVal) appState.completedItems.add(`B-${q.id}`);
+      });
+
+      appState.scores.partB = score;
+      updateDashboard();
+      showToast(`Part B 批改完成！得分：${score} / 35 分`, score === 35 ? "success" : "info");
+    }
+
+    function resetPartB() {
+      partBData.forEach(q => {
+        document.getElementById(`b-select-${q.id}`).value = "";
+        document.getElementById(`b-card-${q.id}`).className = "p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all";
+        document.getElementById(`b-exp-${q.id}`).classList.add("hidden");
+        appState.completedItems.delete(`B-${q.id}`);
+      });
+      appState.scores.partB = 0;
+      updateDashboard();
+    }
+
+    // ==========================================
+    // 7. Part C: 文意選填批改與整篇朗讀
+    // ==========================================
+    function readPartCPassage() {
+      const fullPassage = "Ryan’s mom is surprised to find that Ryan has finished all his homework. Ryan tells her that he used AI to help him. When his mom checks his math homework, she notices that although the answers are correct, some of the steps do not make sense. Ryan admits that he copied the solutions AI provided without checking them because he wanted to finish his homework quickly. His mom explains that using AI in this way could keep him from learning how to solve problems on his own. If he does not understand how to solve a problem, he might get stuck when he sees a similar question on a test. She tells him that AI can be useful for checking ideas, going over difficult steps, and providing examples. She suggests that he should try doing his homework on his own first and only turn to AI when he needs help.";
+      speakText(fullPassage, 0.92);
+      showToast("正在朗讀 Part C 完整短文...", "info");
+    }
+
+    function gradePartC() {
+      let score = 0;
+      const expContainer = document.getElementById("partC-explanations");
+      expContainer.innerHTML = "";
+      expContainer.classList.remove("hidden");
+
+      [10, 11, 12, 13, 14].forEach(num => {
+        const sel = document.getElementById(`c-select-${num}`);
+        const item = partCData[num];
+        const isCorrect = sel.value === item.answer;
+
+        if (isCorrect) {
+          score += 5;
+          sel.className = "rounded-xl border-2 border-emerald-500 bg-emerald-50 px-2.5 py-1 text-sm sm:text-base font-bold text-emerald-700 focus:outline-none";
+        } else {
+          sel.className = "rounded-xl border-2 border-rose-400 bg-rose-50 px-2.5 py-1 text-sm sm:text-base font-bold text-rose-700 focus:outline-none";
+        }
+
+        if (sel.value) appState.completedItems.add(`C-${num}`);
+
+        const div = document.createElement("div");
+        div.className = `p-3.5 rounded-2xl border text-sm ${isCorrect ? "bg-emerald-50/50 border-emerald-200" : "bg-rose-50/50 border-rose-200"}`;
+        div.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-slate-900">第 ${num} 題</span>
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${isCorrect ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"}">
+                ${isCorrect ? "答對 (+5分)" : "訂正"}
+              </span>
+              <span class="font-bold text-brand-700">正確答案：(${item.answer}) ${item.word}</span>
+            </div>
+            <button onclick="speakText('${item.word}')" class="text-xs font-bold text-slate-600 hover:text-brand-600 cursor-pointer">
+              <i class="fa-solid fa-volume-high"></i> 發音
+            </button>
+          </div>
+          <p class="text-slate-600">${item.explanation}</p>
+        `;
+        expContainer.appendChild(div);
+      });
+
+      appState.scores.partC = score;
+      updateDashboard();
+      showToast(`Part C 批改完成！得分：${score} / 25 分`, score === 25 ? "success" : "info");
+    }
+
+    function resetPartC() {
+      [10, 11, 12, 13, 14].forEach(num => {
+        const sel = document.getElementById(`c-select-${num}`);
+        sel.value = "";
+        sel.className = "rounded-xl border-2 border-brand-200 bg-white px-2.5 py-1 text-sm sm:text-base font-bold text-brand-700 focus:border-brand-600 focus:outline-none cursor-pointer";
+        appState.completedItems.delete(`C-${num}`);
+      });
+      document.getElementById("partC-explanations").classList.add("hidden");
+      appState.scores.partC = 0;
+      updateDashboard();
+    }
+
+    // ==========================================
+    // 8. Part D: 翻譯填空渲染與批改
+    // ==========================================
+    function renderPartD() {
+      const container = document.getElementById("partD-questions");
+      container.innerHTML = partDData.map(q => `
+        <div id="d-card-${q.id}" class="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all">
+          <div class="flex items-start gap-2.5 mb-3">
+            <span class="w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-sm flex items-center justify-center shrink-0 mt-0.5">${q.id}</span>
+            <p class="text-base sm:text-lg font-bold text-slate-900">${q.chinese}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-base sm:text-lg font-medium text-slate-800 pl-0 sm:pl-9">
+            <span>${q.prefix}</span>
+            <input type="text" id="d-input-${q.id}" placeholder="填入英文片語..." autocomplete="off"
+              onkeydown="if(event.key==='Enter') gradePartD()"
+              class="w-48 sm:w-56 px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-brand-700 font-bold text-center focus:border-brand-600 focus:outline-none transition" />
+            <span>${q.suffix}</span>
+          </div>
+          <div id="d-exp-${q.id}" class="hidden mt-3.5 pt-3.5 border-t border-slate-200/80 text-sm space-y-1.5 sm:ml-9"></div>
+        </div>
+      `).join("");
+    }
+
+    function gradePartD() {
+      let score = 0;
+      partDData.forEach(q => {
+        const inputEl = document.getElementById(`d-input-${q.id}`);
+        const cardEl = document.getElementById(`d-card-${q.id}`);
+        const expEl = document.getElementById(`d-exp-${q.id}`);
+        // 清理多餘空白與標點進行比對
+        const normalized = inputEl.value.trim().toLowerCase().replace(/\s+/g, " ");
+        const isCorrect = q.acceptedAnswers.includes(normalized);
+
+        if (isCorrect) {
+          score += 10;
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-emerald-400 bg-emerald-50/40 transition-all";
+          inputEl.className = "w-48 sm:w-56 px-3 py-1.5 rounded-xl border-2 border-emerald-500 bg-white text-emerald-700 font-bold text-center focus:outline-none";
+        } else {
+          cardEl.className = "p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/40 transition-all";
+          inputEl.className = "w-48 sm:w-56 px-3 py-1.5 rounded-xl border-2 border-rose-400 bg-white text-rose-700 font-bold text-center focus:outline-none";
+        }
+
+        expEl.classList.remove("hidden");
+        expEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-xs font-bold ${isCorrect ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                ${isCorrect ? '<i class="fa-solid fa-check mr-1"></i>答對 (+10分)' : '<i class="fa-solid fa-xmark mr-1"></i>訂正'}
+              </span>
+              <span class="font-bold text-slate-900">考卷標準答案：<span class="text-brand-700 underline decoration-2">${q.standardAnswer}</span></span>
+            </div>
+            <button onclick="speakText('${q.fullSentence.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-brand-500 text-xs font-bold text-slate-700 cursor-pointer">
+              <i class="fa-solid fa-volume-high text-cyan-600 mr-1"></i>朗讀完整句子
+            </button>
+          </div>
+          <p class="text-slate-800 font-semibold">完整例句：${q.fullSentence}</p>
+          <p class="text-slate-600">用法解析：${q.explanation}</p>
+        `;
+        if (normalized) appState.completedItems.add(`D-${q.id}`);
+      });
+
+      appState.scores.partD = score;
+      updateDashboard();
+      showToast(`Part D 批改完成！得分：${score} / 20 分`, score === 20 ? "success" : "info");
+    }
+
+    function resetPartD() {
+      partDData.forEach(q => {
+        document.getElementById(`d-input-${q.id}`).value = "";
+        document.getElementById(`d-input-${q.id}`).className = "w-48 sm:w-56 px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-brand-700 font-bold text-center focus:border-brand-600 focus:outline-none transition";
+        document.getElementById(`d-card-${q.id}`).className = "p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 transition-all";
+        document.getElementById(`d-exp-${q.id}`).classList.add("hidden");
+        appState.completedItems.delete(`D-${q.id}`);
+      });
+      appState.scores.partD = 0;
+      updateDashboard();
+    }
+
+    // ==========================================
+    // 9. Part E: 聽力訓練 (3題)
+    // ==========================================
+    function setListenRate(rate) {
+      appState.listening.rate = rate;
+      document.getElementById("rate-08").className = rate === 0.8
+        ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-cyan-700 shadow-sm transition cursor-pointer"
+        : "px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition cursor-pointer";
+      document.getElementById("rate-10").className = rate === 1.0
+        ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-cyan-700 shadow-sm transition cursor-pointer"
+        : "px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition cursor-pointer";
+      showToast(`已切換聽力語速為 ${rate}x`, "info");
+    }
+
+    function playListeningQ1() {
+      const seq = [
+        { text: listeningData.q1.prompt, pitch: 1.0 },
+        ...listeningData.q1.options.map(o => ({ text: `${o.code}. ${o.text}`, pitch: 1.0 }))
+      ];
+      speakSequence(seq, appState.listening.rate);
+      showToast("正在播放第 1 題（圖片題）語音...", "info");
+    }
+
+    function playListeningQ2() {
+      const seq = [
+        { text: listeningData.q2.questionText, pitch: 1.05 },
+        ...listeningData.q2.options.map(o => ({ text: `${o.code}. ${o.text}`, pitch: 0.98 }))
+      ];
+      speakSequence(seq, appState.listening.rate);
+      showToast("正在播放第 2 題（回答題）語音...", "info");
+    }
+
+    function playListeningQ3() {
+      const seq = [
+        ...listeningData.q3.dialogue.map(d => ({ text: d.text, pitch: d.pitch })),
+        { text: `Question: ${listeningData.q3.questionText}`, pitch: 1.0 }
+      ];
+      speakSequence(seq, appState.listening.rate);
+      showToast("正在播放第 3 題（男女對話與問題）...", "info");
+    }
+
+    function renderPartE() {
+      // 渲染 Q1 選項
+      document.getElementById("q1-options").innerHTML = listeningData.q1.options.map(opt => `
+        <button onclick="selectListeningOption('q1', '${opt.code}')" id="q1-btn-${opt.code}"
+          class="w-full text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-cyan-500 transition flex items-center justify-between gap-2 cursor-pointer">
+          <span class="text-sm font-bold text-slate-700"><span class="inline-block w-6 text-cyan-700">(${opt.code})</span> <span class="q1-opt-text blur-[3px] select-none transition-all duration-300">${opt.text}</span></span>
+          <span class="text-[11px] text-slate-400 shrink-0">作答後顯示文字</span>
+        </button>
+      `).join("");
+
+      // 渲染 Q2 選項
+      document.getElementById("q2-options").innerHTML = listeningData.q2.options.map(opt => `
+        <div class="flex items-center gap-2">
+          <button onclick="selectListeningOption('q2', '${opt.code}')" id="q2-btn-${opt.code}"
+            class="flex-1 text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-cyan-500 transition flex items-center justify-between gap-2 cursor-pointer">
+            <span class="text-sm font-bold text-slate-700"><span class="inline-block w-6 text-cyan-700">(${opt.code})</span> ${opt.text}</span>
+          </button>
+          <button onclick="speakText('${opt.text.replace(/'/g, "\\'")}', appState.listening.rate)" class="p-3 rounded-xl bg-white border border-slate-200 hover:border-cyan-500 text-cyan-600 cursor-pointer" title="試聽此選項">
+            <i class="fa-solid fa-volume-high"></i>
+          </button>
+        </div>
+      `).join("");
+
+      // 渲染 Q3 選項
+      document.getElementById("q3-options").innerHTML = listeningData.q3.options.map(opt => `
+        <button onclick="selectListeningOption('q3', '${opt.code}')" id="q3-btn-${opt.code}"
+          class="w-full text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-cyan-500 transition flex items-center justify-between gap-2 cursor-pointer">
+          <span class="text-sm font-bold text-slate-700"><span class="inline-block w-6 text-cyan-700">(${opt.code})</span> ${opt.text}</span>
+        </button>
+      `).join("");
+    }
+
+    function selectListeningOption(qKey, selectedCode) {
+      const qObj = listeningData[qKey];
+      const isCorrect = selectedCode === qObj.answer;
+      appState.listening[`${qKey}Correct`] = isCorrect;
+      appState.completedItems.add(`E-${qKey}`);
+
+      // 若為 Q1 解除選項模糊提示
+      if (qKey === "q1") {
+        document.querySelectorAll(".q1-opt-text").forEach(el => el.classList.remove("blur-[3px]", "select-none"));
+      }
+
+      // 更新按鈕樣式
+      qObj.options.forEach(opt => {
+        const btn = document.getElementById(`${qKey}-btn-${opt.code}`);
+        if (opt.code === qObj.answer) {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-emerald-900 transition flex items-center justify-between gap-2 cursor-pointer";
+        } else if (opt.code === selectedCode && !isCorrect) {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 border-rose-400 bg-rose-50 text-rose-900 transition flex items-center justify-between gap-2 cursor-pointer";
+        } else {
+          btn.className = "w-full text-left p-3 rounded-xl border border-slate-200 bg-white opacity-70 transition flex items-center justify-between gap-2 cursor-pointer";
+        }
+      });
+
+      // 顯示逐字稿與翻譯解析
+      const fb = document.getElementById(`${qKey}-feedback`);
+      fb.classList.remove("hidden");
+      fb.className = `mt-3 p-4 rounded-2xl text-sm border ${isCorrect ? "bg-emerald-50/80 border-emerald-200" : "bg-rose-50/80 border-rose-200"}`;
+      fb.innerHTML = `
+        <div class="flex items-center gap-2 font-bold mb-2 ${isCorrect ? "text-emerald-700" : "text-rose-700"}">
+          <i class="fa-solid ${isCorrect ? "fa-circle-check" : "fa-circle-xmark"}"></i>
+          <span>${isCorrect ? "回答正確！太棒了！" : `答錯囉，正確答案是 (${qObj.answer})`}</span>
+        </div>
+        <div class="bg-white/90 rounded-xl p-3 border border-slate-200/80 space-y-2">
+          <div>
+            <span class="text-xs font-extrabold uppercase tracking-wider text-cyan-700">聽力逐字稿 (Transcript)</span>
+            <pre class="whitespace-pre-wrap font-sans text-slate-800 mt-1 text-xs sm:text-sm leading-relaxed">${qObj.transcript}</pre>
+          </div>
+          <div class="pt-2 border-t border-slate-100">
+            <pre class="whitespace-pre-wrap font-sans text-slate-600 text-xs sm:text-sm leading-relaxed">${qObj.translation}</pre>
+          </div>
+        </div>
+      `;
+
+      updateDashboard();
+    }
+
+    // ==========================================
+    // 10. Part F: 發音檢測 (Speech Recognition)
+    // ==========================================
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function renderPartF() {
+      const badge = document.getElementById("speech-support-badge");
+      const gasNotice = document.getElementById("gas-iframe-notice");
+
+      // 偵測是否運行於 iframe (如 Google Apps Script HtmlService 沙盒環境)
+      const isInIframe = (function() {
+        try {
+          return window.self !== window.top;
+        } catch (e) {
+          return true;
+        }
+      })();
+
+      if (isInIframe && gasNotice) {
+        gasNotice.classList.remove("hidden");
+      }
+
+      if (SpeechRecognitionAPI) {
+        badge.className = "text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200";
+        badge.innerHTML = '<i class="fa-solid fa-microphone-lines mr-1"></i>瀏覽器支援語音辨識 (en-US)';
+      } else {
+        badge.className = "text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200";
+        badge.innerHTML = '<i class="fa-solid fa-circle-info mr-1"></i>此瀏覽器不支援麥克風辨識（可使用模擬評分體驗）';
+      }
+
+      const container = document.getElementById("pronunciation-cards");
+      container.innerHTML = pronunciationData.map(item => `
+        <div id="p-card-${item.id}" class="p-5 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-4 transition-all">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-baseline gap-2">
+                  <h3 class="text-2xl font-black text-slate-900 tracking-tight">${item.target}</h3>
+                  <span class="text-sm font-mono text-slate-500">${item.phonetic}</span>
+                </div>
+                <p class="text-sm font-semibold text-brand-700 mt-0.5">${item.pos} ${item.meaning}</p>
+              </div>
+              <div id="p-score-badge-${item.id}" class="px-3 py-1 rounded-xl bg-slate-200/80 text-slate-500 text-xs font-extrabold">
+                尚未檢測
+              </div>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-600 mt-2.5 bg-white p-2.5 rounded-xl border border-slate-200/70 italic">
+              "${item.example}"
+            </p>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="speakText('${item.target}', 0.85)" class="flex-1 min-w-[120px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-volume-high text-brand-600"></i> 聽示範發音
+              </button>
+              <button onclick="startPronunciationCheck('${item.id}')" id="p-rec-btn-${item.id}" class="flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-microphone"></i> 開始錄音檢測
+              </button>
+            </div>
+
+            <!-- 辨識結果顯示框 -->
+            <div id="p-result-${item.id}" class="hidden p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1"></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Levenshtein 編輯距離計算發音相似度分數 (0~100)
+    function calculatePronunciationScore(target, spoken) {
+      const a = target.toLowerCase().replace(/[^a-z\s]/g, "").trim();
+      const b = spoken.toLowerCase().replace(/[^a-z\s]/g, "").trim();
+      if (!b) return 0;
+      if (a === b) return 100;
+      if (b.includes(a)) return 96;
+
+      const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+
+      for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          matrix[i][j] = Math.min(
+            matrix[i - 1][j] + 1,
+            matrix[i][j - 1] + 1,
+            matrix[i - 1][j - 1] + cost
+          );
+        }
+      }
+      const maxLen = Math.max(a.length, b.length);
+      const similarity = Math.max(0, Math.round(((maxLen - matrix[a.length][b.length]) / maxLen) * 100));
+      return similarity;
+    }
+
+    function applyPronunciationResult(itemId, recognizedText, isSimulated = false) {
+      const item = pronunciationData.find(x => x.id === itemId);
+      const score = calculatePronunciationScore(item.target, recognizedText);
+
+      appState.pronunciation[itemId] = { score, transcript: recognizedText };
+      appState.completedItems.add(`F-${itemId}`);
+
+      const badge = document.getElementById(`p-score-badge-${itemId}`);
+      const resBox = document.getElementById(`p-result-${itemId}`);
+      const card = document.getElementById(`p-card-${itemId}`);
+
+      let stars = "★★★";
+      let comment = "發音非常標準！重音與母音清晰準確。";
+      let badgeColor = "bg-emerald-600 text-white";
+      card.className = "p-5 rounded-2xl border-2 border-emerald-400 bg-emerald-50/30 flex flex-col justify-between gap-4 transition-all";
+
+      if (score < 85 && score >= 60) {
+        stars = "★★☆";
+        comment = "很接近囉！可以再聽一次示範發音，注意尾音清晰度。";
+        badgeColor = "bg-amber-500 text-white";
+        card.className = "p-5 rounded-2xl border-2 border-amber-300 bg-amber-50/30 flex flex-col justify-between gap-4 transition-all";
+      } else if (score < 60) {
+        stars = "★☆☆";
+        comment = "系統辨識有落差，請靠近麥克風再大聲唸一次試試看！";
+        badgeColor = "bg-rose-500 text-white";
+        card.className = "p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/30 flex flex-col justify-between gap-4 transition-all";
+      }
+
+      badge.className = `px-3 py-1 rounded-xl text-xs font-extrabold ${badgeColor}`;
+      badge.textContent = `${score} 分 ${stars}`;
+
+      resBox.classList.remove("hidden");
+      resBox.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">系統辨識語音：</span>
+          <span class="font-bold text-slate-900">"${recognizedText}" ${isSimulated ? '<span class="text-[10px] text-amber-600">(模擬測試)</span>' : ''}</span>
+        </div>
+        <p class="text-slate-700 font-medium">${comment}</p>
+      `;
+
+      updateDashboard();
+    }
+
+    function startPronunciationCheck(itemId) {
+      const item = pronunciationData.find(x => x.id === itemId);
+      const btn = document.getElementById(`p-rec-btn-${itemId}`);
+
+      if (!SpeechRecognitionAPI) {
+        showToast("您的瀏覽器不支援麥克風辨識，已為您執行模擬發音評分示範。", "warning");
+        applyPronunciationResult(itemId, item.target, true);
+        return;
+      }
+
+      try {
+        const recognition = new SpeechRecognitionAPI();
+        recognition.lang = "en-US";
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        btn.disabled = true;
+        btn.className = "flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl bg-rose-600 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 animate-pulse";
+        btn.innerHTML = '<i class="fa-solid fa-wave-square"></i> 請大聲唸出單字...';
+
+        recognition.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          applyPronunciationResult(itemId, transcript, false);
+          showToast(`辨識完成：「${transcript}」`, "success");
+        };
+
+        recognition.onerror = (event) => {
+          if (event.error === "not-allowed") {
+            showToast("麥克風權限未開啟，請允許瀏覽器使用麥克風（或點此使用模擬測試）。", "error");
+          } else {
+            showToast(`未偵測到清晰語音 (${event.error})，請再試一次。`, "warning");
+          }
+          // 提供一鍵模擬測試按鈕於結果區
+          const resBox = document.getElementById(`p-result-${itemId}`);
+          resBox.classList.remove("hidden");
+          resBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-rose-600 font-semibold">無法取得麥克風輸入</span>
+              <button onclick="applyPronunciationResult('${itemId}', '${item.target}', true)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">
+                模擬發音測試
+              </button>
+            </div>
+          `;
+        };
+
+        recognition.onend = () => {
+          btn.disabled = false;
+          btn.className = "flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer";
+          btn.innerHTML = '<i class="fa-solid fa-microphone"></i> 重新錄音檢測';
+        };
+
+        recognition.start();
+      } catch (err) {
+        showToast("啟動語音辨識失敗，已切換為模擬測試。", "warning");
+        applyPronunciationResult(itemId, item.target, true);
+      }
+    }
+
+    // ==========================================
+    // 11. 複製學習總成績單 (使用 execCommand 確保 iFrame 相容)
+    // ==========================================
+    function copyReportToClipboard() {
+      const examTotal = appState.scores.partA + appState.scores.partB + appState.scores.partC + appState.scores.partD;
+      const speakEntries = Object.values(appState.pronunciation);
+      const avgSpeak = speakEntries.length > 0
+        ? Math.round(speakEntries.reduce((a, b) => a + b.score, 0) / speakEntries.length) + " 分"
+        : "未測驗";
+
+      const reportText = [
+        "【AI Solves Everything. Or Does It? 學習成績單】",
+        `• 考卷訂正總分：${examTotal} / 100 分 (A:${appState.scores.partA} / B:${appState.scores.partB} / C:${appState.scores.partC} / D:${appState.scores.partD})`,
+        `• AI 主題聽力訓練：${document.getElementById("report-listen-score").textContent} / 3 題答對`,
+        `• 核心單字發音均分：${avgSpeak}`,
+        `• 學習建議：${document.getElementById("report-comment").textContent}`
+      ].join("\n");
+
+      const textArea = document.createElement("textarea");
+      textArea.value = reportText;
+      textArea.style.position = "fixed";
+      textArea.style.opacity = "0";
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("已成功複製學習成績報告到剪貼簿！", "success");
+      } catch (e) {
+        showToast("複製失敗，請手動選取文字複製。", "error");
+      }
+      document.body.removeChild(textArea);
+    }
+
+    // ==========================================
+    // 12. 頁面初始化
+    // ==========================================
+    window.addEventListener("DOMContentLoaded", () => {
+      renderPartA();
+      renderPartB();
+      renderPartD();
+      renderPartE();
+      renderPartF();
+      updateDashboard();
+
+      // 預先載入瀏覽器語音列表
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+      }
+    });
+  </script>
+</body>
+</html>
